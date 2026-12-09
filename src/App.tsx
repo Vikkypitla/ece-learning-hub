@@ -7,7 +7,7 @@ import {
   LockKeyhole, BookMarked, Clock3, CircuitBoard, ArrowLeft
 } from 'lucide-react'; 
 
-type Subject = {
+type Subject = { 
   id: string;
   name: string;
   description: string;
