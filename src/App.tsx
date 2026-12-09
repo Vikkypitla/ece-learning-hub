@@ -3,11 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase, configured } from './supabase';
 import {
   BookOpen, Search, LogIn, LogOut, Upload, Trash2, FileText,
-  GraduationCap, Menu, X, ShieldCheck, ChevronRight,
-  LockKeyhole, BookMarked, Clock3, CircuitBoard, ArrowLeft
-} from 'lucide-react'; 
+  Menu, X, ShieldCheck, ChevronRight,
+  LockKeyhole, BookMarked, CircuitBoard, ArrowLeft
+} from 'lucide-react';
 
-type Subject = { 
+type Subject = {
   id: string;
   name: string;
   description: string;
@@ -65,7 +65,6 @@ export default function App() {
 
   const isAdmin = profile?.role === 'admin';
 
-  // Authentication and automatic navigation after successful login
   useEffect(() => {
     if (!configured) return;
 
@@ -97,7 +96,6 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Load user profile
   useEffect(() => {
     const getProfile = async () => {
       if (!session?.user) {
@@ -117,7 +115,6 @@ export default function App() {
     getProfile();
   }, [session]);
 
-  // Load study materials
   const loadMaterials = async () => {
     if (!configured || !session) return;
 
@@ -166,7 +163,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Open PDF inside the website
   const openPdf = async (material: Material) => {
     setBusy(true);
     setMessage('');
@@ -221,7 +217,6 @@ export default function App() {
     goHome();
   };
 
-  // Login and registration
   const submitAuth = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -295,7 +290,6 @@ export default function App() {
     }
   };
 
-  // Admin PDF upload
   const uploadPdf = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -355,7 +349,6 @@ export default function App() {
     setBusy(false);
   };
 
-  // Delete uploaded material
   const deleteMaterial = async (material: Material) => {
     if (!isAdmin) return;
 
@@ -387,7 +380,6 @@ export default function App() {
           <span className="brandmark">
             <CircuitBoard size={23} />
           </span>
-
           <span>
             VS <b>ECE Nexus</b>
             <small>Learn. Explore. Engineer.</small>
@@ -449,7 +441,6 @@ export default function App() {
               <span className="user-chip">
                 {profile?.full_name || session.user.email}
               </span>
-
               <button className="btn outline small" onClick={signOut}>
                 <LogOut size={15} /> Logout
               </button>
@@ -597,7 +588,7 @@ export default function App() {
               )}
             </section>
 
-            {/* ABOUT ME - BELOW SUBJECTS */}
+            {/* ABOUT ME */}
             <section
               className="about"
               id="about"
@@ -621,6 +612,8 @@ export default function App() {
                     height: '180px',
                     borderRadius: '50%',
                     objectFit: 'cover',
+                    objectPosition: 'center',
+                    transform: 'scale(0.85)',
                     border: '4px solid #dbeafe',
                     display: 'block',
                     margin: '0 auto'
@@ -630,12 +623,9 @@ export default function App() {
 
               <div style={{ flex: '1 1 400px' }}>
                 <span className="eyebrow">ABOUT THE CREATOR</span>
-
                 <h2>About Me</h2>
 
-                <h3 style={{ marginTop: '12px' }}>
-                  Pitla Vikas
-                </h3>
+                <h3 style={{ marginTop: '12px' }}>Pitla Vikas</h3>
 
                 <p style={{ marginTop: '8px' }}>
                   ECE Student | NIT Warangal
@@ -1072,9 +1062,7 @@ export default function App() {
           <b>VS ECE Nexus</b>
         </div>
 
-        <span>
-          Learn. Explore. Engineer.
-        </span>
+        <span>Learn. Explore. Engineer.</span>
 
         <small>© {new Date().getFullYear()} VS ECE Nexus</small>
       </footer>
