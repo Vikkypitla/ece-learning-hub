@@ -1,59 +1,921 @@
+
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, configured } from './supabase';
-import { BookOpen, Search, LogIn, LogOut, Upload, Trash2, FileText, GraduationCap, Menu, X, ShieldCheck, ChevronRight, LockKeyhole, BookMarked, Clock3, CircuitBoard } from 'lucide-react';
+import {
+  BookOpen, Search, LogIn, LogOut, Upload, Trash2, FileText,
+  GraduationCap, Menu, X, ShieldCheck, ChevronRight,
+  LockKeyhole, BookMarked, Clock3, CircuitBoard
+} from 'lucide-react';
 
-type Subject = {id:string; name:string; description:string; icon:string};
-type Material = {id:string; subject_id:string; kind:'notes'|'short'; file_name:string; storage_path:string; created_at:string};
-type Profile = {id:string; full_name:string; role:'student'|'admin'};
+type Subject = {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+};
+
+type Material = {
+  id: string;
+  subject_id: string;
+  kind: 'notes' | 'short';
+  file_name: string;
+  storage_path: string;
+  created_at: string;
+};
+
+type Profile = {
+  id: string;
+  full_name: string;
+  role: 'student' | 'admin';
+};
+
 const subjects: Subject[] = [
-{id:'general-aptitude',name:'General Aptitude',description:'Quantitative, verbal and reasoning skills',icon:'🧠'},
-{id:'engineering-mathematics',name:'Engineering Mathematics',description:'Linear algebra, calculus and probability',icon:'∑'},
-{id:'network-theory',name:'Network Theory',description:'Electrical networks and circuit analysis',icon:'⌁'},
-{id:'signals-and-systems',name:'Signals and Systems',description:'Signal analysis and system properties',icon:'〰'},
-{id:'edc',name:'Electronic Devices and Circuits (EDC)',description:'Semiconductor devices and fundamentals',icon:'◉'},
-{id:'analog-circuits',name:'Analog Circuits',description:'Amplifiers, oscillators and analog design',icon:'∿'},
-{id:'digital-circuits',name:'Digital Circuits',description:'Logic design and digital systems',icon:'▦'},
-{id:'control-systems',name:'Control Systems',description:'Feedback, stability and control design',icon:'◎'},
-{id:'communications',name:'Communications',description:'Analog and digital communication systems',icon:'📡'},
-{id:'emft',name:'Electromagnetics (EMFT)',description:'Fields, waves and electromagnetic theory',icon:'⚡'},
-{id:'verilog',name:'Verilog',description:'RTL design and hardware description',icon:'⌘'}
+  { id: 'general-aptitude', name: 'General Aptitude', description: 'Quantitative, verbal and reasoning skills', icon: '🧠' },
+  { id: 'engineering-mathematics', name: 'Engineering Mathematics', description: 'Linear algebra, calculus and probability', icon: '∑' },
+  { id: 'network-theory', name: 'Network Theory', description: 'Electrical networks and circuit analysis', icon: '⌁' },
+  { id: 'signals-and-systems', name: 'Signals and Systems', description: 'Signal analysis and system properties', icon: '〰' },
+  { id: 'edc', name: 'Electronic Devices and Circuits (EDC)', description: 'Semiconductor devices and fundamentals', icon: '◉' },
+  { id: 'analog-circuits', name: 'Analog Circuits', description: 'Amplifiers, oscillators and analog design', icon: '∿' },
+  { id: 'digital-circuits', name: 'Digital Circuits', description: 'Logic design and digital systems', icon: '▦' },
+  { id: 'control-systems', name: 'Control Systems', description: 'Feedback, stability and control design', icon: '◎' },
+  { id: 'communications', name: 'Communications', description: 'Analog and digital communication systems', icon: '📡' },
+  { id: 'emft', name: 'Electromagnetics (EMFT)', description: 'Fields, waves and electromagnetic theory', icon: '⚡' },
+  { id: 'verilog', name: 'Verilog', description: 'RTL design and hardware description', icon: '⌘' }
 ];
-export default function App(){
- const [session,setSession]=useState<any>(null),[profile,setProfile]=useState<Profile|null>(null),[materials,setMaterials]=useState<Material[]>([]);
- const [view,setView]=useState<'home'|'auth'|'admin'|'pdf'>('home'),[authMode,setAuthMode]=useState<'login'|'register'>('login');
- const [selected,setSelected]=useState<Subject|null>(null),[kind,setKind]=useState<'notes'|'short'>('notes'),[activePdf,setActivePdf]=useState<Material|null>(null);
- const [pdfUrl,setPdfUrl]=useState(''),[query,setQuery]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
- const [mobileNav,setMobileNav]=useState(false),[uploadSubject,setUploadSubject]=useState(subjects[0].id),[uploadKind,setUploadKind]=useState<'notes'|'short'>('notes'),[file,setFile]=useState<File|null>(null);
- const isAdmin=profile?.role==='admin';
- useEffect(()=>{if(!configured)return; supabase.auth.getSession().then(({data})=>setSession(data.session)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);setView('home')}); return()=>subscription.unsubscribe()},[]);
- useEffect(()=>{(async()=>{if(!session?.user)return; const {data}=await supabase.from('profiles').select('id,full_name,role').eq('id',session.user.id).maybeSingle();setProfile(data as Profile|null)})()},[session]);
- const loadMaterials=async()=>{if(!configured||!session)return;const {data,error}=await supabase.from('materials').select('*').order('created_at',{ascending:false});if(error)setMessage(error.message);else setMaterials((data||[]) as Material[])};
- useEffect(()=>{loadMaterials()},[session]);
- const filtered=useMemo(()=>subjects.filter(s=>(s.name+' '+s.description).toLowerCase().includes(query.toLowerCase())),[query]);
- const materialFor=(sid:string,k:'notes'|'short')=>materials.find(m=>m.subject_id===sid&&m.kind===k);
- const beginMaterial=async(s:Subject,k:'notes'|'short')=>{setSelected(s);setKind(k);const m=materialFor(s.id,k);if(!m){setMessage('Study material coming soon. The administrator has not uploaded this PDF yet.');return;}if(!session){setAuthMode('login');setView('auth');setMessage('Please log in or create an account to view this PDF.');return;}await openPdf(m)};
- const openPdf=async(m:Material)=>{setBusy(true);setMessage('');const {data,error}=await supabase.storage.from('study-pdfs').createSignedUrl(m.storage_path,120);setBusy(false);if(error){setMessage('Unable to open this PDF. Please check your access or try again.');return;}setActivePdf(m);setPdfUrl(data.signedUrl);setView('pdf')};
- const signOut=async()=>{await supabase.auth.signOut();setProfile(null);setView('home');setPdfUrl('')};
- const submitAuth=async(e:React.FormEvent<HTMLFormElement>)=>{e.preventDefault();if(!configured){setMessage('Connect Supabase first. Follow the SETUP.md instructions in the project.');return;}setBusy(true);setMessage('');const fd=new FormData(e.currentTarget);const email=String(fd.get('email')).trim().toLowerCase(),password=String(fd.get('password'));let error:any;
- if(authMode==='register'){const name=String(fd.get('name')).trim(),phone=String(fd.get('phone')).trim(),confirm=String(fd.get('confirm'));if(password!==confirm){setMessage('Passwords do not match.');setBusy(false);return;}const r=await supabase.auth.signUp({email,password,options:{data:{full_name:name,phone}}});error=r.error;if(!error)setMessage('Account created. If email confirmation is enabled, verify your email before logging in.');}
- else {const r=await supabase.auth.signInWithPassword({email,password});error=r.error;}
- setBusy(false);if(error)setMessage(error.message);};
- const uploadPdf=async(e:React.FormEvent)=>{e.preventDefault();if(!file||!isAdmin)return;if(file.type!=='application/pdf'){setMessage('Please choose a PDF file.');return;}setBusy(true);const existing=materialFor(uploadSubject,uploadKind);const path=`${uploadSubject}/${uploadKind}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const up=await supabase.storage.from('study-pdfs').upload(path,file,{contentType:'application/pdf',upsert:false});if(up.error){setMessage(up.error.message);setBusy(false);return;}const {error}=await supabase.from('materials').upsert({subject_id:uploadSubject,kind:uploadKind,file_name:file.name,storage_path:path},{onConflict:'subject_id,kind'});if(error){await supabase.storage.from('study-pdfs').remove([path]);setMessage(error.message);}else{if(existing)await supabase.storage.from('study-pdfs').remove([existing.storage_path]);setMessage('PDF uploaded successfully.');setFile(null);await loadMaterials();}setBusy(false)};
- const deleteMaterial=async(m:Material)=>{if(!isAdmin)return; if(!confirm(`Delete ${m.file_name}?`))return;const {error}=await supabase.from('materials').delete().eq('id',m.id);if(error){setMessage(error.message);return;}await supabase.storage.from('study-pdfs').remove([m.storage_path]);setMessage('Material deleted.');await loadMaterials()};
- return <div className="app">
- <header className="topbar"><a className="brand" onClick={()=>{setView('home');setSelected(null)}}><span className="brandmark"><CircuitBoard size={23}/></span><span>ECE <b>Learning Hub</b><small>Learn · Practice · Excel</small></span></a>
- <button className="mobile-toggle" onClick={()=>setMobileNav(!mobileNav)}>{mobileNav?<X/>:<Menu/>}</button>
- <nav className={mobileNav?'nav open':'nav'}><a onClick={()=>{setView('home');setSelected(null);setMobileNav(false)}}>Home</a><a href="#subjects" onClick={()=>setMobileNav(false)}>Subjects</a><a href="#about" onClick={()=>setMobileNav(false)}>About</a>{isAdmin&&<a onClick={()=>setView('admin')}>Admin Dashboard</a>}</nav>
- <div className="top-actions">{session?<><span className="user-chip">{profile?.full_name||session.user.email}</span><button className="btn outline small" onClick={signOut}><LogOut size={15}/> Logout</button></>:<button className="btn primary small" onClick={()=>{setAuthMode('login');setView('auth')}}><LogIn size={15}/> Login</button>}</div></header>
- <main>
- {view==='home'&&<><section className="hero"><div className="hero-copy"><span className="eyebrow"><span className="dot"/> YOUR ECE STUDY COMPANION</span><h1>Build strong concepts.<br/><em>Shape your future.</em></h1><p>One organized place for ECE subject notes, quick revision material and learning resources.</p><div className="hero-buttons"><a className="btn primary" href="#subjects">Explore subjects <ChevronRight size={17}/></a><button className="btn ghost" onClick={()=>{setAuthMode('register');setView('auth')}}>Create free account</button></div><div className="hero-stats"><div><b>11</b><span>Core subjects</span></div><div><b>2</b><span>Notes formats</span></div><div><b>24/7</b><span>Learn at your pace</span></div></div></div><div className="hero-art"><div className="orbit orbit1"/><div className="orbit orbit2"/><div className="chip-illustration"><CircuitBoard size={88}/><span>ECE</span></div><div className="float-card fc1"><BookOpen size={18}/><span><b>Subject notes</b><small>Learn in depth</small></span></div><div className="float-card fc2"><FileText size={18}/><span><b>Short notes</b><small>Revise faster</small></span></div><div className="float-card fc3">∑ &nbsp; V = IR</div></div></section>
- <section className="section" id="subjects"><div className="section-head"><div><span className="eyebrow">EXPLORE THE LIBRARY</span><h2>Find your subject</h2><p>Choose a subject to access detailed notes and quick revision PDFs.</p></div><div className="searchbox"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search subjects..."/></div></div><div className="subject-grid">{filtered.map((s,i)=><article className="subject-card" key={s.id} onClick={()=>{setSelected(s);setView('home');setMessage('')}}><div className="subject-top"><span className="subject-icon">{s.icon}</span><span className="subject-number">{String(i+1).padStart(2,'0')}</span></div><h3>{s.name}</h3><p>{s.description}</p><button className="card-link">View materials <ChevronRight size={16}/></button></article>)}</div>{filtered.length===0&&<div className="empty">No subjects match your search.</div>}</section>
- {selected&&<section className="materials-panel"><div className="panel-title"><div><span className="eyebrow">SUBJECT MATERIALS</span><h2>{selected.name}</h2></div><button className="icon-btn" onClick={()=>setSelected(null)}><X/></button></div><p className="muted">Choose the type of study material you want to read.</p><div className="material-options">{(['notes','short'] as const).map(k=>{const m=materialFor(selected.id,k);return <div className="material-option" key={k}><div className="material-icon"><BookMarked/></div><div className="material-info"><h3>{k==='notes'?'Subject Notes':'Short Notes'}</h3><p>{m?m.file_name:'Study material coming soon'}</p></div><button className="btn primary" disabled={!m||busy} onClick={()=>beginMaterial(selected,k)}>{m?'Open PDF':'Coming soon'} <ChevronRight size={16}/></button></div>})}</div></section>}
- <section className="about" id="about"><div className="about-icon"><GraduationCap size={34}/></div><div><span className="eyebrow">ABOUT THE PLATFORM</span><h2>Made for curious ECE minds.</h2><p>ECE Learning Hub brings subject-wise study resources together in a simple, focused learning experience. Detailed notes help build understanding, while short notes support quick revision.</p></div><div className="about-points"><span><ShieldCheck/> Secure student access</span><span><BookOpen/> Organized by subject</span><span><Clock3/> Learn at your own pace</span></div></section></>}
- {view==='auth'&&<section className="auth-wrap"><div className="auth-aside"><span className="eyebrow">WELCOME TO ECE LEARNING HUB</span><h2>Your next concept<br/>starts here.</h2><p>Sign in to access subject notes and revision materials curated for ECE students.</p><div className="auth-graphic"><BookOpen size={65}/><span>Learn with clarity</span></div></div><div className="auth-card"><div className="auth-tabs"><button className={authMode==='login'?'active':''} onClick={()=>{setAuthMode('login');setMessage('')}}>Login</button><button className={authMode==='register'?'active':''} onClick={()=>{setAuthMode('register');setMessage('')}}>Create account</button></div><h2>{authMode==='login'?'Welcome back':'Create your account'}</h2><p className="muted">{authMode==='login'?'Enter your details to continue.':'Join the ECE Learning Hub community.'}</p><form onSubmit={submitAuth}>{authMode==='register'&&<><label>Full name<input name="name" required placeholder="Your full name"/></label><label>Phone number<input name="phone" type="tel" required pattern="[0-9+() -]{8,16}" placeholder="Your phone number"/></label></>}<label>Gmail address<input name="email" type="email" required placeholder="you@gmail.com"/></label><label>Password<input name="password" type="password" required minLength={8} placeholder="At least 8 characters"/></label>{authMode==='register'&&<label>Confirm password<input name="confirm" type="password" required minLength={8} placeholder="Re-enter password"/></label>}<button className="btn primary full" disabled={busy}>{busy?'Please wait...':authMode==='login'?'Login to continue':'Register account'}</button></form>{authMode==='login'&&<button className="text-button" onClick={async()=>{const email=prompt('Enter your registered email address');if(email){const {error}=await supabase.auth.resetPasswordForEmail(email);setMessage(error?error.message:'Password reset email requested. Check your inbox.')}}}>Forgot password?</button>}<p className="switch-auth">{authMode==='login'?"New here?":"Already have an account?"} <button onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setMessage('')}}>{authMode==='login'?'Create an account':'Login'}</button></p></div></section>}
- {view==='admin'&&<section className="admin-page"><div className="section-head"><div><span className="eyebrow">CONTENT MANAGEMENT</span><h2>Admin Dashboard</h2><p>Upload and manage the PDFs available to students.</p></div><span className="admin-badge"><ShieldCheck size={16}/> Administrator</span></div>{!isAdmin?<div className="notice error">This account does not have administrator permissions.</div>:<><div className="admin-grid"><div className="admin-card"><h3><Upload/> Upload or replace PDF</h3><p className="muted">Choose a subject and material type. Uploading an existing type replaces its current PDF.</p><form onSubmit={uploadPdf}><label>Subject<select value={uploadSubject} onChange={e=>setUploadSubject(e.target.value)}>{subjects.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label><label>Material type<select value={uploadKind} onChange={e=>setUploadKind(e.target.value as any)}><option value="notes">Subject Notes</option><option value="short">Short Notes</option></select></label><label className="file-label">PDF file<input type="file" accept="application/pdf,.pdf" onChange={e=>setFile(e.target.files?.[0]||null)} required/><small>{file?file.name:'Select a PDF from your device'}</small></label><button className="btn primary full" disabled={busy||!file}>{busy?'Uploading...':'Upload PDF'}</button></form></div><div className="admin-card"><h3><FileText/> Library overview</h3><div className="overview-number">{materials.length}<span>uploaded materials</span></div><p className="muted">Materials are stored privately. Students need an authenticated account to view them.</p><div className="overview-number">{subjects.length}<span>available subjects</span></div></div></div><div className="admin-card library"><h3>Uploaded materials</h3>{materials.length===0?<p className="muted">No PDFs uploaded yet.</p>:materials.map(m=><div className="library-row" key={m.id}><FileText/><div><b>{subjects.find(s=>s.id===m.subject_id)?.name||m.subject_id}</b><small>{m.kind==='notes'?'Subject Notes':'Short Notes'} · {m.file_name}</small></div><button className="icon-btn danger" title="Delete PDF" onClick={()=>deleteMaterial(m)}><Trash2/></button></div>)}</div></>}</section>}
- {view==='pdf'&&<section className="pdf-page"><div className="pdf-head"><div><span className="eyebrow">STUDY MATERIAL VIEWER</span><h2>{activePdf?.file_name}</h2><p className="muted">Viewing access is temporary and authenticated.</p></div><button className="btn outline" onClick={()=>{setView('home');setPdfUrl('')}}>Close viewer</button></div><div className="pdf-frame">{pdfUrl?<iframe title="Study material PDF" src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=1`} />:<div className="empty">Preparing PDF...</div>}</div><p className="fineprint"><LockKeyhole size={14}/> PDF access is protected. Browser controls may vary by device; screenshots cannot be technically prevented.</p></section>}
- {message&&<div className={message.toLowerCase().includes('error')||message.toLowerCase().includes('unable')||message.toLowerCase().includes('does not')?'toast error':'toast'} role="status">{message}<button onClick={()=>setMessage('')}><X size={15}/></button></div>}
- {!configured&&<div className="setup-banner"><b>Setup required:</b> Add your Supabase project URL and anon key to <code>.env</code>, then run the SQL in <code>supabase/schema.sql</code>. See <code>SETUP.md</code>.</div>}
- </main><footer><div className="footer-brand"><CircuitBoard/> <b>ECE Learning Hub</b></div><span>Learn Electronics. Master Communication. Build Your Future.</span><small>© {new Date().getFullYear()} ECE Learning Hub</small></footer></div>
+
+export default function App() {
+  const [session, setSession] = useState<any>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [materials, setMaterials] = useState<Material[]>([]);
+
+  const [view, setView] = useState<'home' | 'auth' | 'admin' | 'pdf'>('home');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [selected, setSelected] = useState<Subject | null>(null);
+  const [kind, setKind] = useState<'notes' | 'short'>('notes');
+  const [activePdf, setActivePdf] = useState<Material | null>(null);
+
+  const [pdfUrl, setPdfUrl] = useState('');
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const [mobileNav, setMobileNav] = useState(false);
+  const [uploadSubject, setUploadSubject] = useState(subjects[0].id);
+  const [uploadKind, setUploadKind] = useState<'notes' | 'short'>('notes');
+  const [file, setFile] = useState<File | null>(null);
+
+  const isAdmin = profile?.role === 'admin';
+
+  useEffect(() => {
+    if (!configured) return;
+
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((_e, s) => {
+      setSession(s);
+      setView('home');
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      if (!session?.user) {
+        setProfile(null);
+        return;
+      }
+
+      const { data } = await supabase
+        .from('profiles')
+        .select('id,full_name,role')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      setProfile(data as Profile | null);
+    })();
+  }, [session]);
+
+  const loadMaterials = async () => {
+    if (!configured || !session) return;
+
+    const { data, error } = await supabase
+      .from('materials')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setMaterials((data || []) as Material[]);
+    }
+  };
+
+  useEffect(() => {
+    loadMaterials();
+  }, [session]);
+
+  const filtered = useMemo(
+    () =>
+      subjects.filter(s =>
+        (s.name + ' ' + s.description)
+          .toLowerCase()
+          .includes(query.toLowerCase())
+      ),
+    [query]
+  );
+
+  const materialFor = (sid: string, k: 'notes' | 'short') =>
+    materials.find(m => m.subject_id === sid && m.kind === k);
+
+  const openPdf = async (m: Material) => {
+    setBusy(true);
+    setMessage('');
+
+    // Create an inline signed URL instead of a download URL.
+    const { data, error } = await supabase.storage
+      .from('study-pdfs')
+      .createSignedUrl(m.storage_path, 120, {
+        download: false
+      });
+
+    setBusy(false);
+
+    if (error) {
+      setMessage('Unable to open this PDF. Please check your access or try again.');
+      return;
+    }
+
+    setActivePdf(m);
+    setPdfUrl(data.signedUrl);
+    setView('pdf');
+  };
+
+  const beginMaterial = async (s: Subject, k: 'notes' | 'short') => {
+    setSelected(s);
+    setKind(k);
+
+    const m = materialFor(s.id, k);
+
+    if (!m) {
+      setMessage('Study material coming soon. The administrator has not uploaded this PDF yet.');
+      return;
+    }
+
+    if (!session) {
+      setAuthMode('login');
+      setView('auth');
+      setMessage('Please log in or create an account to view this PDF.');
+      return;
+    }
+
+    await openPdf(m);
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setProfile(null);
+    setView('home');
+    setPdfUrl('');
+  };
+
+  const submitAuth = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!configured) {
+      setMessage('Connect Supabase first. Follow the SETUP.md instructions in the project.');
+      return;
+    }
+
+    setBusy(true);
+    setMessage('');
+
+    const fd = new FormData(e.currentTarget);
+    const email = String(fd.get('email')).trim().toLowerCase();
+    const password = String(fd.get('password'));
+
+    let error: any;
+
+    if (authMode === 'register') {
+      const name = String(fd.get('name')).trim();
+      const phone = String(fd.get('phone')).trim();
+      const confirm = String(fd.get('confirm'));
+
+      if (password !== confirm) {
+        setMessage('Passwords do not match.');
+        setBusy(false);
+        return;
+      }
+
+      const r = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: name,
+            phone
+          }
+        }
+      });
+
+      error = r.error;
+
+      if (!error) {
+        setMessage('Account created. You can now log in.');
+      }
+    } else {
+      const r = await supabase.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      error = r.error;
+    }
+
+    setBusy(false);
+
+    if (error) setMessage(error.message);
+  };
+
+  const uploadPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!file || !isAdmin) return;
+
+    if (file.type !== 'application/pdf') {
+      setMessage('Please choose a PDF file.');
+      return;
+    }
+
+    setBusy(true);
+
+    const existing = materialFor(uploadSubject, uploadKind);
+
+    const path = `${uploadSubject}/${uploadKind}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+    const up = await supabase.storage
+      .from('study-pdfs')
+      .upload(path, file, {
+        contentType: 'application/pdf',
+        upsert: false
+      });
+
+    if (up.error) {
+      setMessage(up.error.message);
+      setBusy(false);
+      return;
+    }
+
+    const { error } = await supabase
+      .from('materials')
+      .upsert(
+        {
+          subject_id: uploadSubject,
+          kind: uploadKind,
+          file_name: file.name,
+          storage_path: path
+        },
+        { onConflict: 'subject_id,kind' }
+      );
+
+    if (error) {
+      await supabase.storage.from('study-pdfs').remove([path]);
+      setMessage(error.message);
+    } else {
+      if (existing) {
+        await supabase.storage
+          .from('study-pdfs')
+          .remove([existing.storage_path]);
+      }
+
+      setMessage('PDF uploaded successfully.');
+      setFile(null);
+      await loadMaterials();
+    }
+
+    setBusy(false);
+  };
+
+  const deleteMaterial = async (m: Material) => {
+    if (!isAdmin) return;
+
+    if (!confirm(`Delete ${m.file_name}?`)) return;
+
+    const { error } = await supabase
+      .from('materials')
+      .delete()
+      .eq('id', m.id);
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
+    await supabase.storage
+      .from('study-pdfs')
+      .remove([m.storage_path]);
+
+    setMessage('Material deleted.');
+    await loadMaterials();
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <a
+          className="brand"
+          onClick={() => {
+            setView('home');
+            setSelected(null);
+          }}
+        >
+          <span className="brandmark">
+            <CircuitBoard size={23} />
+          </span>
+          <span>
+            ECE <b>Learning Hub</b>
+            <small>Learn · Practice · Excel</small>
+          </span>
+        </a>
+
+        <button
+          className="mobile-toggle"
+          onClick={() => setMobileNav(!mobileNav)}
+        >
+          {mobileNav ? <X /> : <Menu />}
+        </button>
+
+        <nav className={mobileNav ? 'nav open' : 'nav'}>
+          <a onClick={() => {
+            setView('home');
+            setSelected(null);
+            setMobileNav(false);
+          }}>Home</a>
+          <a href="#subjects" onClick={() => setMobileNav(false)}>Subjects</a>
+          <a href="#about" onClick={() => setMobileNav(false)}>About</a>
+          {isAdmin && (
+            <a onClick={() => setView('admin')}>Admin Dashboard</a>
+          )}
+        </nav>
+
+        <div className="top-actions">
+          {session ? (
+            <>
+              <span className="user-chip">
+                {profile?.full_name || session.user.email}
+              </span>
+              <button className="btn outline small" onClick={signOut}>
+                <LogOut size={15} /> Logout
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn primary small"
+              onClick={() => {
+                setAuthMode('login');
+                setView('auth');
+              }}
+            >
+              <LogIn size={15} /> Login
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main>
+        {view === 'home' && (
+          <>
+            <section className="hero">
+              <div className="hero-copy">
+                <span className="eyebrow">
+                  <span className="dot" /> YOUR ECE STUDY COMPANION
+                </span>
+                <h1>
+                  Build strong concepts.<br />
+                  <em>Shape your future.</em>
+                </h1>
+                <p>
+                  One organized place for ECE subject notes, quick revision
+                  material and learning resources.
+                </p>
+                <div className="hero-buttons">
+                  <a className="btn primary" href="#subjects">
+                    Explore subjects <ChevronRight size={17} />
+                  </a>
+                  <button
+                    className="btn ghost"
+                    onClick={() => {
+                      setAuthMode('register');
+                      setView('auth');
+                    }}
+                  >
+                    Create free account
+                  </button>
+                </div>
+                <div className="hero-stats">
+                  <div><b>11</b><span>Core subjects</span></div>
+                  <div><b>2</b><span>Notes formats</span></div>
+                  <div><b>24/7</b><span>Learn at your pace</span></div>
+                </div>
+              </div>
+
+              <div className="hero-art">
+                <div className="orbit orbit1" />
+                <div className="orbit orbit2" />
+                <div className="chip-illustration">
+                  <CircuitBoard size={88} />
+                  <span>ECE</span>
+                </div>
+                <div className="float-card fc1">
+                  <BookOpen size={18} />
+                  <span><b>Subject notes</b><small>Learn in depth</small></span>
+                </div>
+                <div className="float-card fc2">
+                  <FileText size={18} />
+                  <span><b>Short notes</b><small>Revise faster</small></span>
+                </div>
+                <div className="float-card fc3">∑ &nbsp; V = IR</div>
+              </div>
+            </section>
+
+            <section className="section" id="subjects">
+              <div className="section-head">
+                <div>
+                  <span className="eyebrow">EXPLORE THE LIBRARY</span>
+                  <h2>Find your subject</h2>
+                  <p>
+                    Choose a subject to access detailed notes and quick
+                    revision PDFs.
+                  </p>
+                </div>
+
+                <div className="searchbox">
+                  <Search size={18} />
+                  <input
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Search subjects..."
+                  />
+                </div>
+              </div>
+
+              <div className="subject-grid">
+                {filtered.map((s, i) => (
+                  <article
+                    className="subject-card"
+                    key={s.id}
+                    onClick={() => {
+                      setSelected(s);
+                      setView('home');
+                      setMessage('');
+                    }}
+                  >
+                    <div className="subject-top">
+                      <span className="subject-icon">{s.icon}</span>
+                      <span className="subject-number">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                    </div>
+                    <h3>{s.name}</h3>
+                    <p>{s.description}</p>
+                    <button className="card-link">
+                      View materials <ChevronRight size={16} />
+                    </button>
+                  </article>
+                ))}
+              </div>
+
+              {filtered.length === 0 && (
+                <div className="empty">No subjects match your search.</div>
+              )}
+            </section>
+
+            {selected && (
+              <section className="materials-panel">
+                <div className="panel-title">
+                  <div>
+                    <span className="eyebrow">SUBJECT MATERIALS</span>
+                    <h2>{selected.name}</h2>
+                  </div>
+                  <button
+                    className="icon-btn"
+                    onClick={() => setSelected(null)}
+                  >
+                    <X />
+                  </button>
+                </div>
+
+                <p className="muted">
+                  Choose the type of study material you want to read.
+                </p>
+
+                <div className="material-options">
+                  {(['notes', 'short'] as const).map(k => {
+                    const m = materialFor(selected.id, k);
+
+                    return (
+                      <div className="material-option" key={k}>
+                        <div className="material-icon"><BookMarked /></div>
+                        <div className="material-info">
+                          <h3>{k === 'notes' ? 'Subject Notes' : 'Short Notes'}</h3>
+                          <p>{m ? m.file_name : 'Study material coming soon'}</p>
+                        </div>
+                        <button
+                          className="btn primary"
+                          disabled={!m || busy}
+                          onClick={() => beginMaterial(selected, k)}
+                        >
+                          {m ? 'Read Notes' : 'Coming soon'}
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <section className="about" id="about">
+              <div className="about-icon">
+                <GraduationCap size={34} />
+              </div>
+              <div>
+                <span className="eyebrow">ABOUT THE PLATFORM</span>
+                <h2>Made for curious ECE minds.</h2>
+                <p>
+                  ECE Learning Hub brings subject-wise study resources
+                  together in a simple, focused learning experience.
+                  Detailed notes help build understanding, while short
+                  notes support quick revision.
+                </p>
+              </div>
+              <div className="about-points">
+                <span><ShieldCheck /> Secure student access</span>
+                <span><BookOpen /> Organized by subject</span>
+                <span><Clock3 /> Learn at your own pace</span>
+              </div>
+            </section>
+          </>
+        )}
+
+        {view === 'auth' && (
+          <section className="auth-wrap">
+            <div className="auth-aside">
+              <span className="eyebrow">WELCOME TO ECE LEARNING HUB</span>
+              <h2>Your next concept<br />starts here.</h2>
+              <p>
+                Sign in to access subject notes and revision materials
+                curated for ECE students.
+              </p>
+              <div className="auth-graphic">
+                <BookOpen size={65} />
+                <span>Learn with clarity</span>
+              </div>
+            </div>
+
+            <div className="auth-card">
+              <div className="auth-tabs">
+                <button
+                  className={authMode === 'login' ? 'active' : ''}
+                  onClick={() => {
+                    setAuthMode('login');
+                    setMessage('');
+                  }}
+                >Login</button>
+                <button
+                  className={authMode === 'register' ? 'active' : ''}
+                  onClick={() => {
+                    setAuthMode('register');
+                    setMessage('');
+                  }}
+                >Create account</button>
+              </div>
+
+              <h2>
+                {authMode === 'login' ? 'Welcome back' : 'Create your account'}
+              </h2>
+              <p className="muted">
+                {authMode === 'login'
+                  ? 'Enter your details to continue.'
+                  : 'Join the ECE Learning Hub community.'}
+              </p>
+
+              <form onSubmit={submitAuth}>
+                {authMode === 'register' && (
+                  <>
+                    <label>
+                      Full name
+                      <input name="name" required placeholder="Your full name" />
+                    </label>
+                    <label>
+                      Phone number
+                      <input
+                        name="phone"
+                        type="tel"
+                        required
+                        pattern="[0-9+() -]{8,16}"
+                        placeholder="Your phone number"
+                      />
+                    </label>
+                  </>
+                )}
+
+                <label>
+                  Gmail address
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    placeholder="you@gmail.com"
+                  />
+                </label>
+
+                <label>
+                  Password
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minLength={8}
+                    placeholder="At least 8 characters"
+                  />
+                </label>
+
+                {authMode === 'register' && (
+                  <label>
+                    Confirm password
+                    <input
+                      name="confirm"
+                      type="password"
+                      required
+                      minLength={8}
+                      placeholder="Re-enter password"
+                    />
+                  </label>
+                )}
+
+                <button className="btn primary full" disabled={busy}>
+                  {busy
+                    ? 'Please wait...'
+                    : authMode === 'login'
+                      ? 'Login to continue'
+                      : 'Register account'}
+                </button>
+              </form>
+
+              {authMode === 'login' && (
+                <button
+                  className="text-button"
+                  onClick={async () => {
+                    const email = prompt('Enter your registered email address');
+
+                    if (email) {
+                      const { error } =
+                        await supabase.auth.resetPasswordForEmail(email);
+
+                      setMessage(
+                        error
+                          ? error.message
+                          : 'Password reset email requested. Check your inbox.'
+                      );
+                    }
+                  }}
+                >
+                  Forgot password?
+                </button>
+              )}
+
+              <p className="switch-auth">
+                {authMode === 'login'
+                  ? 'New here?'
+                  : 'Already have an account?'}
+                <button
+                  onClick={() => {
+                    setAuthMode(authMode === 'login' ? 'register' : 'login');
+                    setMessage('');
+                  }}
+                >
+                  {authMode === 'login' ? 'Create an account' : 'Login'}
+                </button>
+              </p>
+            </div>
+          </section>
+        )}
+
+        {view === 'admin' && (
+          <section className="admin-page">
+            <div className="section-head">
+              <div>
+                <span className="eyebrow">CONTENT MANAGEMENT</span>
+                <h2>Admin Dashboard</h2>
+                <p>Upload and manage the PDFs available to students.</p>
+              </div>
+              <span className="admin-badge">
+                <ShieldCheck size={16} /> Administrator
+              </span>
+            </div>
+
+            {!isAdmin ? (
+              <div className="notice error">
+                This account does not have administrator permissions.
+              </div>
+            ) : (
+              <>
+                <div className="admin-grid">
+                  <div className="admin-card">
+                    <h3><Upload /> Upload or replace PDF</h3>
+                    <p className="muted">
+                      Choose a subject and material type. Uploading an
+                      existing type replaces its current PDF.
+                    </p>
+
+                    <form onSubmit={uploadPdf}>
+                      <label>
+                        Subject
+                        <select
+                          value={uploadSubject}
+                          onChange={e => setUploadSubject(e.target.value)}
+                        >
+                          {subjects.map(s => (
+                            <option value={s.id} key={s.id}>{s.name}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label>
+                        Material type
+                        <select
+                          value={uploadKind}
+                          onChange={e =>
+                            setUploadKind(e.target.value as any)
+                          }
+                        >
+                          <option value="notes">Subject Notes</option>
+                          <option value="short">Short Notes</option>
+                        </select>
+                      </label>
+
+                      <label className="file-label">
+                        PDF file
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          onChange={e =>
+                            setFile(e.target.files?.[0] || null)
+                          }
+                          required
+                        />
+                        <small>
+                          {file ? file.name : 'Select a PDF from your device'}
+                        </small>
+                      </label>
+
+                      <button
+                        className="btn primary full"
+                        disabled={busy || !file}
+                      >
+                        {busy ? 'Uploading...' : 'Upload PDF'}
+                      </button>
+                    </form>
+                  </div>
+
+                  <div className="admin-card">
+                    <h3><FileText /> Library overview</h3>
+                    <div className="overview-number">
+                      {materials.length}
+                      <span>uploaded materials</span>
+                    </div>
+                    <p className="muted">
+                      Materials are stored privately. Students need an
+                      authenticated account to view them.
+                    </p>
+                    <div className="overview-number">
+                      {subjects.length}
+                      <span>available subjects</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="admin-card library">
+                  <h3>Uploaded materials</h3>
+
+                  {materials.length === 0 ? (
+                    <p className="muted">No PDFs uploaded yet.</p>
+                  ) : (
+                    materials.map(m => (
+                      <div className="library-row" key={m.id}>
+                        <FileText />
+                        <div>
+                          <b>
+                            {subjects.find(s => s.id === m.subject_id)?.name ||
+                              m.subject_id}
+                          </b>
+                          <small>
+                            {m.kind === 'notes' ? 'Subject Notes' : 'Short Notes'}
+                            {' · '}{m.file_name}
+                          </small>
+                        </div>
+                        <button
+                          className="icon-btn danger"
+                          title="Delete PDF"
+                          onClick={() => deleteMaterial(m)}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {view === 'pdf' && (
+          <section className="pdf-page">
+            <div className="pdf-head">
+              <div>
+                <span className="eyebrow">STUDY MATERIAL VIEWER</span>
+                <h2>{activePdf?.file_name}</h2>
+                <p className="muted">
+                  Read your study material directly on this website.
+                </p>
+              </div>
+
+              <button
+                className="btn outline"
+                onClick={() => {
+                  setView('home');
+                  setPdfUrl('');
+                  setActivePdf(null);
+                }}
+              >
+                Close viewer
+              </button>
+            </div>
+
+            <div className="pdf-frame">
+              {pdfUrl ? (
+                <iframe
+                  title="Study material PDF"
+                  src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=1`}
+                  width="100%"
+                  height="100%"
+                  style={{ border: 'none' }}
+                />
+              ) : (
+                <div className="empty">Preparing PDF...</div>
+              )}
+            </div>
+
+            <p className="fineprint">
+              <LockKeyhole size={14} />
+              PDF access is protected. Download controls are hidden where
+              supported by the browser. Screenshots and screen recording
+              cannot be completely prevented.
+            </p>
+          </section>
+        )}
+
+        {message && (
+          <div
+            className={
+              message.toLowerCase().includes('error') ||
+              message.toLowerCase().includes('unable') ||
+              message.toLowerCase().includes('does not')
+                ? 'toast error'
+                : 'toast'
+            }
+            role="status"
+          >
+            {message}
+            <button onClick={() => setMessage('')}>
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {!configured && (
+          <div className="setup-banner">
+            <b>Setup required:</b> Add your Supabase project URL and anon key
+            to <code>.env</code>, then run the SQL in
+            <code>supabase/schema.sql</code>. See <code>SETUP.md</code>.
+          </div>
+        )}
+      </main>
+
+      <footer>
+        <div className="footer-brand">
+          <CircuitBoard />
+          <b>ECE Learning Hub</b>
+        </div>
+        <span>
+          Learn Electronics. Master Communication. Build Your Future.
+        </span>
+        <small>© {new Date().getFullYear()} ECE Learning Hub</small>
+      </footer>
+    </div>
+  );
 }
