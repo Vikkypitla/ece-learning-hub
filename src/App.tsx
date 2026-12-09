@@ -6,7 +6,7 @@ import {
   GraduationCap, Menu, X, ShieldCheck, ChevronRight,
   LockKeyhole, BookMarked, Clock3, CircuitBoard
 } from 'lucide-react';
-
+ 
 type Subject = {
   id: string;
   name: string;
