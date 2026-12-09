@@ -5,7 +5,7 @@ import {
   BookOpen, Search, LogIn, LogOut, Upload, Trash2, FileText,
   GraduationCap, Menu, X, ShieldCheck, ChevronRight,
   LockKeyhole, BookMarked, Clock3, CircuitBoard, ArrowLeft
-} from 'lucide-react';
+} from 'lucide-react'; 
 
 type Subject = {
   id: string;
