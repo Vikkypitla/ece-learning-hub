@@ -10,7 +10,7 @@ type Subject = {
   id: string;
   name: string;
   description: string;
-  icon: string;
+  icon: string; 
 };
 
 type Material = {
