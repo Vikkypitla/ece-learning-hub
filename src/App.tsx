@@ -381,7 +381,7 @@ export default function App() {
             <CircuitBoard size={23} />
           </span>
           <span>
-            VS <b>ECE Nexus</b>
+            Vikas <b>ECE Nexus</b>
             <small>Learn. Explore. Engineer.</small>
           </span>
         </a>
@@ -654,7 +654,7 @@ export default function App() {
                 </div>
 
                 <p style={{ marginTop: '18px', lineHeight: '1.8' }}>
-                  Welcome to VS ECE Nexus! I created this platform
+                  Welcome to Vikas ECE Nexus! I created this platform
                   to help Electronics and Communication Engineering
                   students access organized subject notes, short
                   notes and useful learning resources in one place.
@@ -726,7 +726,7 @@ export default function App() {
         {view === 'auth' && (
           <section className="auth-wrap">
             <div className="auth-aside">
-              <span className="eyebrow">WELCOME TO VS ECE NEXUS</span>
+              <span className="eyebrow">WELCOME TO VIKAS ECE NEXUS</span>
               <h2>Your next concept<br />starts here.</h2>
               <p>
                 Sign in to access subject notes and revision materials
@@ -769,7 +769,7 @@ export default function App() {
               <p className="muted">
                 {authMode === 'login'
                   ? 'Enter your details to continue.'
-                  : 'Join the VS ECE Nexus community.'}
+                  : 'Join the Vikas ECE Nexus community.'}
               </p>
 
               <form onSubmit={submitAuth}>
@@ -1077,12 +1077,12 @@ export default function App() {
       <footer>
         <div className="footer-brand">
           <CircuitBoard />
-          <b>VS ECE Nexus</b>
+          <b>Vikas ECE Nexus</b>
         </div>
 
         <span>Learn. Explore. Engineer.</span>
 
-        <small>© {new Date().getFullYear()} VS ECE Nexus</small>
+        <small>© {new Date().getFullYear()} Vikas ECE Nexus</small>
       </footer>
     </div>
   );
