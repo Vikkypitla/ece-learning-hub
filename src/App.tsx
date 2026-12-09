@@ -381,7 +381,9 @@ export default function App() {
             <CircuitBoard size={23} />
           </span>
           <span>
-            Vikas <b>ECE Nexus</b>
+            <strong style={{ fontWeight: 800 }}>
+              Vikas ECE Nexus
+            </strong>
             <small>Learn. Explore. Engineer.</small>
           </span>
         </a>
