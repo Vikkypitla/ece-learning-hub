@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, configured } from './supabase';
 import {
@@ -10,7 +11,7 @@ type Subject = {
   id: string;
   name: string;
   description: string;
-  icon: string; 
+  icon: string;
 };
 
 type Material = {
@@ -388,8 +389,8 @@ export default function App() {
           </span>
 
           <span>
-            ECE <b>Learning Hub</b>
-            <small>Learn · Practice · Excel</small>
+            VS <b>ECE Nexus</b>
+            <small>Learn. Explore. Engineer.</small>
           </span>
         </a>
 
@@ -403,7 +404,18 @@ export default function App() {
         <nav className={mobileNav ? 'nav open' : 'nav'}>
           <a onClick={goHome}>Home</a>
 
-          <a onClick={goHome}>Subjects</a>
+          <a
+            onClick={() => {
+              goHome();
+              setTimeout(() => {
+                document.getElementById('subjects')?.scrollIntoView({
+                  behavior: 'smooth'
+                });
+              }, 100);
+            }}
+          >
+            Subjects
+          </a>
 
           <a
             onClick={() => {
@@ -415,7 +427,7 @@ export default function App() {
               }, 100);
             }}
           >
-            About
+            About Me
           </a>
 
           {isAdmin && (
@@ -477,7 +489,6 @@ export default function App() {
                   revision material and learning resources.
                 </p>
 
-                {/* Only Explore subjects. Create free account removed completely. */}
                 <div className="hero-buttons">
                   <button
                     className="btn primary"
@@ -586,27 +597,63 @@ export default function App() {
               )}
             </section>
 
-            {/* ABOUT */}
-            <section className="about" id="about">
-              <div className="about-icon">
-                <GraduationCap size={34} />
+            {/* ABOUT ME - BELOW SUBJECTS */}
+            <section
+              className="about"
+              id="about"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '36px',
+                flexWrap: 'wrap',
+                padding: '48px 24px',
+                margin: '40px auto',
+                maxWidth: '1100px'
+              }}
+            >
+              <div style={{ flex: '0 0 190px', textAlign: 'center' }}>
+                <img
+                  src="/vikas.jpeg"
+                  alt="Pitla Vikas"
+                  style={{
+                    width: '180px',
+                    height: '180px',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    border: '4px solid #dbeafe',
+                    display: 'block',
+                    margin: '0 auto'
+                  }}
+                />
               </div>
 
-              <div>
-                <span className="eyebrow">ABOUT THE PLATFORM</span>
-                <h2>Made for curious ECE minds.</h2>
-                <p>
-                  ECE Learning Hub brings subject-wise study resources
-                  together in a simple, focused learning experience.
-                  Detailed notes help build understanding, while short
-                  notes support quick revision.
+              <div style={{ flex: '1 1 400px' }}>
+                <span className="eyebrow">ABOUT THE CREATOR</span>
+
+                <h2>About Me</h2>
+
+                <h3 style={{ marginTop: '12px' }}>
+                  Pitla Vikas
+                </h3>
+
+                <p style={{ marginTop: '8px' }}>
+                  ECE Student | NIT Warangal
                 </p>
-              </div>
 
-              <div className="about-points">
-                <span><ShieldCheck /> Secure student access</span>
-                <span><BookOpen /> Organized by subject</span>
-                <span><Clock3 /> Learn at your own pace</span>
+                <p style={{ marginTop: '5px' }}>
+                  Founder of VS ECE Nexus
+                </p>
+
+                <p style={{ marginTop: '18px', lineHeight: '1.8' }}>
+                  Welcome to VS ECE Nexus! I created this platform
+                  to help Electronics and Communication Engineering
+                  students access organized subject notes, short
+                  notes and useful learning resources in one place.
+                  My goal is to make learning easier, support quick
+                  revision and encourage students to explore
+                  engineering concepts.
+                </p>
               </div>
             </section>
           </>
@@ -671,7 +718,7 @@ export default function App() {
         {view === 'auth' && (
           <section className="auth-wrap">
             <div className="auth-aside">
-              <span className="eyebrow">WELCOME TO ECE LEARNING HUB</span>
+              <span className="eyebrow">WELCOME TO VS ECE NEXUS</span>
               <h2>Your next concept<br />starts here.</h2>
               <p>
                 Sign in to access subject notes and revision materials
@@ -680,7 +727,7 @@ export default function App() {
 
               <div className="auth-graphic">
                 <BookOpen size={65} />
-                <span>Learn with clarity</span>
+                <span>Learn. Explore. Engineer.</span>
               </div>
             </div>
 
@@ -714,7 +761,7 @@ export default function App() {
               <p className="muted">
                 {authMode === 'login'
                   ? 'Enter your details to continue.'
-                  : 'Join the ECE Learning Hub community.'}
+                  : 'Join the VS ECE Nexus community.'}
               </p>
 
               <form onSubmit={submitAuth}>
@@ -1022,14 +1069,14 @@ export default function App() {
       <footer>
         <div className="footer-brand">
           <CircuitBoard />
-          <b>ECE Learning Hub</b>
+          <b>VS ECE Nexus</b>
         </div>
 
         <span>
-          Learn Electronics. Master Communication. Build Your Future.
+          Learn. Explore. Engineer.
         </span>
 
-        <small>© {new Date().getFullYear()} ECE Learning Hub</small>
+        <small>© {new Date().getFullYear()} VS ECE Nexus</small>
       </footer>
     </div>
   );
