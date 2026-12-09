@@ -4,7 +4,7 @@ import { supabase, configured } from './supabase';
 import {
   BookOpen, Search, LogIn, LogOut, Upload, Trash2, FileText,
   GraduationCap, Menu, X, ShieldCheck, ChevronRight,
-  LockKeyhole, BookMarked, Clock3, CircuitBoard
+  LockKeyhole, BookMarked, Clock3, CircuitBoard, ArrowLeft
 } from 'lucide-react';
 
 type Subject = {
@@ -76,15 +76,13 @@ export default function App() {
       data: { subscription }
     } = supabase.auth.onAuthStateChange((_event, currentSession) => {
       setSession(currentSession);
-      setView('home');
-      setSelected(null);
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
-    (async () => {
+    const getProfile = async () => {
       if (!session?.user) {
         setProfile(null);
         return;
@@ -97,7 +95,9 @@ export default function App() {
         .maybeSingle();
 
       setProfile(data as Profile | null);
-    })();
+    };
+
+    getProfile();
   }, [session]);
 
   const loadMaterials = async () => {
@@ -119,26 +119,42 @@ export default function App() {
     loadMaterials();
   }, [session]);
 
-  const filtered = useMemo(
-    () =>
-      subjects.filter(s =>
-        (s.name + ' ' + s.description)
-          .toLowerCase()
-          .includes(query.toLowerCase())
-      ),
-    [query]
-  );
+  const filtered = useMemo(() => {
+    return subjects.filter(s =>
+      (s.name + ' ' + s.description)
+        .toLowerCase()
+        .includes(query.toLowerCase())
+    );
+  }, [query]);
 
-  const materialFor = (sid: string, k: 'notes' | 'short') =>
-    materials.find(m => m.subject_id === sid && m.kind === k);
+  const materialFor = (sid: string, kind: 'notes' | 'short') => {
+    return materials.find(
+      m => m.subject_id === sid && m.kind === kind
+    );
+  };
 
-  const openPdf = async (m: Material) => {
+  const goHome = () => {
+    setView('home');
+    setSelected(null);
+    setMessage('');
+    setMobileNav(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openSubject = (subject: Subject) => {
+    setSelected(subject);
+    setView('home');
+    setMessage('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openPdf = async (material: Material) => {
     setBusy(true);
     setMessage('');
 
     const { data, error } = await supabase.storage
       .from('study-pdfs')
-      .createSignedUrl(m.storage_path, 120, {
+      .createSignedUrl(material.storage_path, 120, {
         download: false
       });
 
@@ -149,17 +165,18 @@ export default function App() {
       return;
     }
 
-    setActivePdf(m);
+    setActivePdf(material);
     setPdfUrl(data.signedUrl);
     setView('pdf');
   };
 
-  const beginMaterial = async (s: Subject, k: 'notes' | 'short') => {
-    setSelected(s);
+  const beginMaterial = async (
+    subject: Subject,
+    kind: 'notes' | 'short'
+  ) => {
+    const material = materialFor(subject.id, kind);
 
-    const m = materialFor(s.id, k);
-
-    if (!m) {
+    if (!material) {
       setMessage('Study material coming soon. The administrator has not uploaded this PDF yet.');
       return;
     }
@@ -171,7 +188,7 @@ export default function App() {
       return;
     }
 
-    await openPdf(m);
+    await openPdf(material);
   };
 
   const closePdf = () => {
@@ -183,8 +200,8 @@ export default function App() {
   const signOut = async () => {
     await supabase.auth.signOut();
     setProfile(null);
-    setView('home');
-    setSelected(null);
+    setSession(null);
+    goHome();
     setPdfUrl('');
   };
 
@@ -192,7 +209,7 @@ export default function App() {
     e.preventDefault();
 
     if (!configured) {
-      setMessage('Connect Supabase first. Follow the SETUP.md instructions in the project.');
+      setMessage('Connect Supabase first. Follow the SETUP.md instructions.');
       return;
     }
 
@@ -243,7 +260,9 @@ export default function App() {
 
     setBusy(false);
 
-    if (error) setMessage(error.message);
+    if (error) {
+      setMessage(error.message);
+    }
   };
 
   const uploadPdf = async (e: React.FormEvent) => {
@@ -305,15 +324,15 @@ export default function App() {
     setBusy(false);
   };
 
-  const deleteMaterial = async (m: Material) => {
+  const deleteMaterial = async (material: Material) => {
     if (!isAdmin) return;
 
-    if (!confirm(`Delete ${m.file_name}?`)) return;
+    if (!confirm(`Delete ${material.file_name}?`)) return;
 
     const { error } = await supabase
       .from('materials')
       .delete()
-      .eq('id', m.id);
+      .eq('id', material.id);
 
     if (error) {
       setMessage(error.message);
@@ -322,7 +341,7 @@ export default function App() {
 
     await supabase.storage
       .from('study-pdfs')
-      .remove([m.storage_path]);
+      .remove([material.storage_path]);
 
     setMessage('Material deleted.');
     await loadMaterials();
@@ -331,13 +350,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <a
-          className="brand"
-          onClick={() => {
-            setView('home');
-            setSelected(null);
-          }}
-        >
+        <a className="brand" onClick={goHome}>
           <span className="brandmark">
             <CircuitBoard size={23} />
           </span>
@@ -355,31 +368,18 @@ export default function App() {
         </button>
 
         <nav className={mobileNav ? 'nav open' : 'nav'}>
+          <a onClick={goHome}>Home</a>
+
+          <a onClick={goHome}>Subjects</a>
+
           <a onClick={() => {
-            setView('home');
-            setSelected(null);
-            setMobileNav(false);
-          }}>Home</a>
-
-          <a
-            href="#subjects"
-            onClick={() => {
-              setSelected(null);
-              setView('home');
-              setMobileNav(false);
-            }}
-          >
-            Subjects
-          </a>
-
-          <a
-            href="#about"
-            onClick={() => {
-              setSelected(null);
-              setView('home');
-              setMobileNav(false);
-            }}
-          >
+            goHome();
+            setTimeout(() => {
+              document.getElementById('about')?.scrollIntoView({
+                behavior: 'smooth'
+              });
+            }, 100);
+          }}>
             About
           </a>
 
@@ -387,6 +387,7 @@ export default function App() {
             <a onClick={() => {
               setView('admin');
               setSelected(null);
+              setMobileNav(false);
             }}>
               Admin Dashboard
             </a>
@@ -410,6 +411,7 @@ export default function App() {
               onClick={() => {
                 setAuthMode('login');
                 setView('auth');
+                setMessage('');
               }}
             >
               <LogIn size={15} /> Login
@@ -419,214 +421,229 @@ export default function App() {
       </header>
 
       <main>
-        {view === 'home' && (
+        {/* HOME PAGE */}
+        {view === 'home' && !selected && (
           <>
-            {!selected && (
-              <>
-                <section className="hero">
-                  <div className="hero-copy">
-                    <span className="eyebrow">
-                      <span className="dot" /> YOUR ECE STUDY COMPANION
-                    </span>
+            <section className="hero">
+              <div className="hero-copy">
+                <span className="eyebrow">
+                  <span className="dot" /> YOUR ECE STUDY COMPANION
+                </span>
 
-                    <h1>
-                      Build strong concepts.<br />
-                      <em>Shape your future.</em>
-                    </h1>
+                <h1>
+                  Build strong concepts.<br />
+                  <em>Shape your future.</em>
+                </h1>
 
-                    <p>
-                      One organized place for ECE subject notes, quick
-                      revision material and learning resources.
-                    </p>
+                <p>
+                  One organized place for ECE subject notes, quick
+                  revision material and learning resources.
+                </p>
 
-                    <div className="hero-buttons">
-                      <a className="btn primary" href="#subjects">
-                        Explore subjects <ChevronRight size={17} />
-                      </a>
-
-                      <button
-                        className="btn ghost"
-                        onClick={() => {
-                          setAuthMode('register');
-                          setView('auth');
-                        }}
-                      >
-                        Create free account
-                      </button>
-                    </div>
-
-                    <div className="hero-stats">
-                      <div><b>11</b><span>Core subjects</span></div>
-                      <div><b>2</b><span>Notes formats</span></div>
-                      <div><b>24/7</b><span>Learn at your pace</span></div>
-                    </div>
-                  </div>
-
-                  <div className="hero-art">
-                    <div className="orbit orbit1" />
-                    <div className="orbit orbit2" />
-
-                    <div className="chip-illustration">
-                      <CircuitBoard size={88} />
-                      <span>ECE</span>
-                    </div>
-
-                    <div className="float-card fc1">
-                      <BookOpen size={18} />
-                      <span><b>Subject notes</b><small>Learn in depth</small></span>
-                    </div>
-
-                    <div className="float-card fc2">
-                      <FileText size={18} />
-                      <span><b>Short notes</b><small>Revise faster</small></span>
-                    </div>
-
-                    <div className="float-card fc3">∑ &nbsp; V = IR</div>
-                  </div>
-                </section>
-
-                <section className="section" id="subjects">
-                  <div className="section-head">
-                    <div>
-                      <span className="eyebrow">EXPLORE THE LIBRARY</span>
-                      <h2>Find your subject</h2>
-                      <p>
-                        Choose a subject to access detailed notes and quick
-                        revision PDFs.
-                      </p>
-                    </div>
-
-                    <div className="searchbox">
-                      <Search size={18} />
-                      <input
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        placeholder="Search subjects..."
-                      />
-                    </div>
-                  </div>
-
-                  <div className="subject-grid">
-                    {filtered.map((s, i) => (
-                      <article
-                        className="subject-card"
-                        key={s.id}
-                        onClick={() => {
-                          setSelected(s);
-                          setMessage('');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                      >
-                        <div className="subject-top">
-                          <span className="subject-icon">{s.icon}</span>
-                          <span className="subject-number">
-                            {String(i + 1).padStart(2, '0')}
-                          </span>
-                        </div>
-
-                        <h3>{s.name}</h3>
-                        <p>{s.description}</p>
-
-                        <button className="card-link">
-                          View materials <ChevronRight size={16} />
-                        </button>
-                      </article>
-                    ))}
-                  </div>
-
-                  {filtered.length === 0 && (
-                    <div className="empty">
-                      No subjects match your search.
-                    </div>
-                  )}
-                </section>
-
-                <section className="about" id="about">
-                  <div className="about-icon">
-                    <GraduationCap size={34} />
-                  </div>
-
-                  <div>
-                    <span className="eyebrow">ABOUT THE PLATFORM</span>
-                    <h2>Made for curious ECE minds.</h2>
-                    <p>
-                      ECE Learning Hub brings subject-wise study resources
-                      together in a simple, focused learning experience.
-                      Detailed notes help build understanding, while short
-                      notes support quick revision.
-                    </p>
-                  </div>
-
-                  <div className="about-points">
-                    <span><ShieldCheck /> Secure student access</span>
-                    <span><BookOpen /> Organized by subject</span>
-                    <span><Clock3 /> Learn at your own pace</span>
-                  </div>
-                </section>
-              </>
-            )}
-
-            {selected && (
-              <section className="materials-panel">
-                <div className="panel-title">
-                  <div>
-                    <span className="eyebrow">SUBJECT MATERIALS</span>
-                    <h2>{selected.name}</h2>
-                  </div>
-
+                <div className="hero-buttons">
                   <button
-                    className="icon-btn"
-                    title="Back to all subjects"
+                    className="btn primary"
                     onClick={() => {
-                      setSelected(null);
-                      setMessage('');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      document.getElementById('subjects')?.scrollIntoView({
+                        behavior: 'smooth'
+                      });
                     }}
                   >
-                    <X />
+                    Explore subjects <ChevronRight size={17} />
+                  </button>
+
+                  <button
+                    className="btn ghost"
+                    onClick={() => {
+                      setAuthMode('register');
+                      setView('auth');
+                    }}
+                  >
+                    Create free account
                   </button>
                 </div>
 
-                <p className="muted">
-                  Choose the type of study material you want to read.
-                </p>
-
-                <div className="material-options">
-                  {(['notes', 'short'] as const).map(k => {
-                    const m = materialFor(selected.id, k);
-
-                    return (
-                      <div className="material-option" key={k}>
-                        <div className="material-icon">
-                          <BookMarked />
-                        </div>
-
-                        <div className="material-info">
-                          <h3>
-                            {k === 'notes' ? 'Subject Notes' : 'Short Notes'}
-                          </h3>
-                          <p>
-                            {m ? m.file_name : 'Study material coming soon'}
-                          </p>
-                        </div>
-
-                        <button
-                          className="btn primary"
-                          disabled={!m || busy}
-                          onClick={() => beginMaterial(selected, k)}
-                        >
-                          {m ? 'Read Notes' : 'Coming soon'}
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                    );
-                  })}
+                <div className="hero-stats">
+                  <div><b>11</b><span>Core subjects</span></div>
+                  <div><b>2</b><span>Notes formats</span></div>
+                  <div><b>24/7</b><span>Learn at your pace</span></div>
                 </div>
-              </section>
-            )}
+              </div>
+
+              <div className="hero-art">
+                <div className="orbit orbit1" />
+                <div className="orbit orbit2" />
+
+                <div className="chip-illustration">
+                  <CircuitBoard size={88} />
+                  <span>ECE</span>
+                </div>
+
+                <div className="float-card fc1">
+                  <BookOpen size={18} />
+                  <span><b>Subject notes</b><small>Learn in depth</small></span>
+                </div>
+
+                <div className="float-card fc2">
+                  <FileText size={18} />
+                  <span><b>Short notes</b><small>Revise faster</small></span>
+                </div>
+
+                <div className="float-card fc3">∑ &nbsp; V = IR</div>
+              </div>
+            </section>
+
+            <section className="section" id="subjects">
+              <div className="section-head">
+                <div>
+                  <span className="eyebrow">EXPLORE THE LIBRARY</span>
+                  <h2>Find your subject</h2>
+                  <p>
+                    Choose a subject to access detailed notes and quick
+                    revision PDFs.
+                  </p>
+                </div>
+
+                <div className="searchbox">
+                  <Search size={18} />
+                  <input
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Search subjects..."
+                  />
+                </div>
+              </div>
+
+              <div className="subject-grid">
+                {filtered.map((subject, i) => (
+                  <article
+                    className="subject-card"
+                    key={subject.id}
+                    onClick={() => openSubject(subject)}
+                  >
+                    <div className="subject-top">
+                      <span className="subject-icon">{subject.icon}</span>
+                      <span className="subject-number">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                    </div>
+
+                    <h3>{subject.name}</h3>
+                    <p>{subject.description}</p>
+
+                    <button
+                      className="card-link"
+                      onClick={e => {
+                        e.stopPropagation();
+                        openSubject(subject);
+                      }}
+                    >
+                      View materials <ChevronRight size={16} />
+                    </button>
+                  </article>
+                ))}
+              </div>
+
+              {filtered.length === 0 && (
+                <div className="empty">
+                  No subjects match your search.
+                </div>
+              )}
+            </section>
+
+            <section className="about" id="about">
+              <div className="about-icon">
+                <GraduationCap size={34} />
+              </div>
+
+              <div>
+                <span className="eyebrow">ABOUT THE PLATFORM</span>
+                <h2>Made for curious ECE minds.</h2>
+                <p>
+                  ECE Learning Hub brings subject-wise study resources
+                  together in a simple, focused learning experience.
+                  Detailed notes help build understanding, while short
+                  notes support quick revision.
+                </p>
+              </div>
+
+              <div className="about-points">
+                <span><ShieldCheck /> Secure student access</span>
+                <span><BookOpen /> Organized by subject</span>
+                <span><Clock3 /> Learn at your own pace</span>
+              </div>
+            </section>
           </>
         )}
 
+        {/* SUBJECT MATERIALS PAGE - ONLY THIS SECTION IS SHOWN */}
+        {view === 'home' && selected && (
+          <section className="materials-panel">
+            <button
+              className="btn outline"
+              onClick={goHome}
+              style={{ marginBottom: '25px' }}
+            >
+              <ArrowLeft size={17} /> Back to all subjects
+            </button>
+
+            <div className="panel-title">
+              <div>
+                <span className="eyebrow">SUBJECT MATERIALS</span>
+                <h2>{selected.name}</h2>
+              </div>
+            </div>
+
+            <p className="muted">
+              Choose the type of study material you want to read.
+            </p>
+
+            <div className="material-options">
+              {(['notes', 'short'] as const).map(kind => {
+                const material = materialFor(selected.id, kind);
+
+                return (
+                  <div className="material-option" key={kind}>
+                    <div className="material-icon">
+                      <BookMarked />
+                    </div>
+
+                    <div className="material-info">
+                      <h3>
+                        {kind === 'notes' ? 'Subject Notes' : 'Short Notes'}
+                      </h3>
+                      <p>
+                        {material
+                          ? material.file_name
+                          : 'Study material coming soon'}
+                      </p>
+                    </div>
+
+                    <button
+                      className="btn primary"
+                      disabled={!material || busy}
+                      onClick={() => beginMaterial(selected, kind)}
+                    >
+                      {material ? 'Read Notes' : 'Coming soon'}
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {message && (
+              <div className="notice">
+                {message}
+                <button onClick={() => setMessage('')}>
+                  <X size={15} />
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* LOGIN AND REGISTRATION */}
         {view === 'auth' && (
           <section className="auth-wrap">
             <div className="auth-aside">
@@ -681,11 +698,7 @@ export default function App() {
                   <>
                     <label>
                       Full name
-                      <input
-                        name="name"
-                        required
-                        placeholder="Your full name"
-                      />
+                      <input name="name" required placeholder="Your full name" />
                     </label>
 
                     <label>
@@ -784,6 +797,7 @@ export default function App() {
           </section>
         )}
 
+        {/* ADMIN DASHBOARD */}
         {view === 'admin' && (
           <section className="admin-page">
             <div className="section-head">
@@ -832,9 +846,7 @@ export default function App() {
                         Material type
                         <select
                           value={uploadKind}
-                          onChange={e =>
-                            setUploadKind(e.target.value as any)
-                          }
+                          onChange={e => setUploadKind(e.target.value as any)}
                         >
                           <option value="notes">Subject Notes</option>
                           <option value="short">Short Notes</option>
@@ -846,9 +858,7 @@ export default function App() {
                         <input
                           type="file"
                           accept="application/pdf,.pdf"
-                          onChange={e =>
-                            setFile(e.target.files?.[0] || null)
-                          }
+                          onChange={e => setFile(e.target.files?.[0] || null)}
                           required
                         />
                         <small>
@@ -897,8 +907,7 @@ export default function App() {
 
                         <div>
                           <b>
-                            {subjects.find(s => s.id === m.subject_id)?.name ||
-                              m.subject_id}
+                            {subjects.find(s => s.id === m.subject_id)?.name || m.subject_id}
                           </b>
 
                           <small>
@@ -923,6 +932,7 @@ export default function App() {
           </section>
         )}
 
+        {/* PDF VIEWER */}
         {view === 'pdf' && (
           <section className="pdf-page">
             <div className="pdf-head">
@@ -962,17 +972,8 @@ export default function App() {
           </section>
         )}
 
-        {message && (
-          <div
-            className={
-              message.toLowerCase().includes('error') ||
-              message.toLowerCase().includes('unable') ||
-              message.toLowerCase().includes('does not')
-                ? 'toast error'
-                : 'toast'
-            }
-            role="status"
-          >
+        {message && view !== 'home' && (
+          <div className="toast" role="status">
             {message}
             <button onClick={() => setMessage('')}>
               <X size={15} />
@@ -982,8 +983,8 @@ export default function App() {
 
         {!configured && (
           <div className="setup-banner">
-            <b>Setup required:</b> Add your Supabase project URL and anon key
-            to <code>.env</code>, then run the SQL in
+            <b>Setup required:</b> Add your Supabase project URL and publishable
+            key to <code>.env</code>, then run the SQL in
             <code>supabase/schema.sql</code>. See <code>SETUP.md</code>.
           </div>
         )}
