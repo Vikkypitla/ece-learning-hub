@@ -622,18 +622,36 @@ export default function App() {
               </div>
 
               <div style={{ flex: '1 1 400px' }}>
-                <span className="eyebrow">ABOUT THE CREATOR</span>
                 <h2>About Me</h2>
 
-                <h3 style={{ marginTop: '12px' }}>Pitla Vikas</h3>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                    marginTop: '10px',
+                    color: 'inherit'
+                  }}
+                >
+                  <h3 style={{ margin: 0, color: 'inherit' }}>
+                    Pitla Vikas
+                  </h3>
 
-                <p style={{ marginTop: '8px' }}>
-                  ECE Student | NIT Warangal
-                </p>
+                  <p style={{ margin: 0, color: 'inherit' }}>
+                    ECE Student | NIT Warangal
+                  </p>
 
-                <p style={{ marginTop: '5px' }}>
-                  Founder of VS ECE Nexus
-                </p>
+                  <a
+                    href="mailto:vikaspitla2003@gmail.com"
+                    style={{
+                      color: 'inherit',
+                      textDecoration: 'none',
+                      margin: 0
+                    }}
+                  >
+                    vikaspitla2003@gmail.com
+                  </a>
+                </div>
 
                 <p style={{ marginTop: '18px', lineHeight: '1.8' }}>
                   Welcome to VS ECE Nexus! I created this platform
