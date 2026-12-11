@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { supabase, configured } from './supabase';
 import {
-  BookOpen, Search, LogIn, LogOut, Upload, Trash2, FileText,
-  Menu, X, ShieldCheck, ChevronRight, LockKeyhole,
-  BookMarked, CircuitBoard, ArrowLeft, Plus, Pencil
+  BookOpen, Search, LogIn, LogOut, Trash2, FileText,
+  Menu, X, ShieldCheck, ChevronRight,
+  BookMarked, CircuitBoard, ArrowLeft, Plus, Pencil, ExternalLink, Link2
 } from 'lucide-react';
 
 type Subject = {
@@ -25,7 +25,7 @@ type Material = {
   subject_id: string;
   section_id: string;
   file_name: string;
-  storage_path: string;
+  drive_url: string;
   created_at: string;
 };
 
@@ -43,20 +43,14 @@ export default function App() {
   const [sections, setSections] = useState<MaterialSection[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
 
-  const [view, setView] = useState<'home' | 'auth' | 'admin' | 'pdf'>('home');
+  const [view, setView] = useState<'home' | 'auth' | 'admin'>('home');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [selected, setSelected] = useState<Subject | null>(null);
-  const [activePdf, setActivePdf] = useState<Material | null>(null);
-
-  const [pdfUrl, setPdfUrl] = useState('');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
   const [mobileNav, setMobileNav] = useState(false);
-  const [uploadSubject, setUploadSubject] = useState('');
-  const [uploadSection, setUploadSection] = useState('');
-  const [file, setFile] = useState<File | null>(null);
 
   const isAdmin = profile?.role === 'admin';
 
@@ -84,8 +78,6 @@ export default function App() {
         setView('home');
         setSelected(null);
         setProfile(null);
-        setPdfUrl('');
-        setActivePdf(null);
         setMaterials([]);
       }
     });
@@ -143,9 +135,6 @@ export default function App() {
     setSubjects(subjectData);
     setSections(sectionData);
 
-    if (!uploadSubject && subjectData.length > 0) {
-      setUploadSubject(subjectData[0].id);
-    }
 
     if (session) {
       const { data, error } = await supabase
@@ -156,7 +145,7 @@ export default function App() {
       if (error) {
         setMessage(error.message);
       } else {
-        setMaterials((data || []) as Material[]);
+        setMaterials((data || []).filter((item: any) => Boolean(item.drive_url)) as Material[]);
       }
     } else {
       setMaterials([]);
@@ -181,16 +170,6 @@ export default function App() {
   const materialFor = (sectionId: string) =>
     materials.find(material => material.section_id === sectionId);
 
-  const uploadSections = sectionsFor(uploadSubject);
-
-  useEffect(() => {
-    if (
-      uploadSections.length > 0 &&
-      !uploadSections.some(section => section.id === uploadSection)
-    ) {
-      setUploadSection(uploadSections[0].id);
-    }
-  }, [uploadSubject, sections]);
 
   const goHome = () => {
     setView('home');
@@ -207,48 +186,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openPdf = async (material: Material) => {
-    setBusy(true);
-    setMessage('');
+  const openDriveLink = (material: Material) => {
+    const link = material.drive_url?.trim();
 
-    const { data, error } = await supabase.storage
-      .from('study-pdfs')
-      .createSignedUrl(material.storage_path, 120, {
-        download: false
-      });
-
-    setBusy(false);
-
-    if (error) {
-      setMessage('Unable to open this PDF. Please check your access or try again.');
+    if (!link) {
+      setMessage('The administrator has not added a Google Drive link yet.');
       return;
     }
 
-    setActivePdf(material);
-    setPdfUrl(data.signedUrl);
-    setView('pdf');
+    window.open(link, '_blank', 'noopener,noreferrer');
   };
 
-  const beginMaterial = async (material: Material | undefined) => {
+  const beginMaterial = (material: Material | undefined) => {
     if (!material) {
-      setMessage('Study material coming soon. The administrator has not uploaded this PDF yet.');
+      setMessage('Study material coming soon. The administrator has not added a Google Drive link yet.');
       return;
     }
 
     if (!session) {
       setAuthMode('login');
       setView('auth');
-      setMessage('Please log in or create an account to view this PDF.');
+      setMessage('Please log in or create an account to access this study material.');
       return;
     }
 
-    await openPdf(material);
-  };
-
-  const closePdf = () => {
-    setView('home');
-    setPdfUrl('');
-    setActivePdf(null);
+    openDriveLink(material);
   };
 
   const signOut = async () => {
@@ -425,17 +387,14 @@ export default function App() {
     }
   };
 
-  // Delete a subject and its PDFs
+  // Delete a subject and its material links
   const deleteSubject = async (subject: Subject) => {
     if (!isAdmin) return;
 
     if (!confirm(
-      `Delete "${subject.name}" and all its material sections and PDFs?`
+      `Delete "${subject.name}" and all its material sections and links?`
     )) return;
 
-    const relatedMaterials = materials.filter(
-      material => material.subject_id === subject.id
-    );
 
     setBusy(true);
 
@@ -450,11 +409,6 @@ export default function App() {
       return;
     }
 
-    const paths = relatedMaterials.map(material => material.storage_path);
-
-    if (paths.length > 0) {
-      await supabase.storage.from('study-pdfs').remove(paths);
-    }
 
     if (selected?.id === subject.id) setSelected(null);
 
@@ -526,17 +480,14 @@ export default function App() {
     await loadData();
   };
 
-  // Delete a section and its PDF
+  // Delete a section and its Drive link
   const deleteSection = async (section: MaterialSection) => {
     if (!isAdmin) return;
 
     if (!confirm(
-      `Delete "${section.name}" and its uploaded PDF, if any?`
+      `Delete "${section.name}" and its saved Drive link, if any?`
     )) return;
 
-    const relatedMaterials = materials.filter(
-      material => material.section_id === section.id
-    );
 
     setBusy(true);
 
@@ -551,54 +502,50 @@ export default function App() {
       return;
     }
 
-    const paths = relatedMaterials.map(material => material.storage_path);
-
-    if (paths.length > 0) {
-      await supabase.storage.from('study-pdfs').remove(paths);
-    }
 
     setMessage('Material section deleted.');
     setBusy(false);
     await loadData();
   };
 
-  // Upload or replace a PDF in a section
-  const uploadPdfToSection = async (
-    section: MaterialSection,
-    selectedFile: File
-  ) => {
+  // Add or update the Google Drive link for a material section
+  const saveDriveLink = async (section: MaterialSection) => {
     if (!isAdmin) return;
 
-    if (selectedFile.type !== 'application/pdf') {
-      setMessage('Please choose a PDF file.');
+    const existing = materialFor(section.id);
+    const title = prompt(
+      existing ? 'Edit material title:' : 'Enter material title:',
+      existing?.file_name || section.name
+    );
+
+    if (title === null || !title.trim()) return;
+
+    const driveUrl = prompt(
+      'Paste the Google Drive sharing link. Set General access to Anyone with the link – Viewer.',
+      existing?.drive_url || ''
+    );
+
+    if (driveUrl === null || !driveUrl.trim()) return;
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(driveUrl.trim());
+    } catch {
+      setMessage('Please enter a valid Google Drive link.');
+      return;
+    }
+
+    const allowedHosts = ['drive.google.com', 'docs.google.com'];
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      !allowedHosts.includes(parsedUrl.hostname)
+    ) {
+      setMessage('Please use a valid https://drive.google.com or https://docs.google.com link.');
       return;
     }
 
     setBusy(true);
     setMessage('');
-
-    const existing = materialFor(section.id);
-
-    const safeName = selectedFile.name.replace(
-      /[^a-zA-Z0-9._-]/g,
-      '_'
-    );
-
-    const path =
-      `${section.subject_id}/${section.id}/${Date.now()}-${safeName}`;
-
-    const uploadResult = await supabase.storage
-      .from('study-pdfs')
-      .upload(path, selectedFile, {
-        contentType: 'application/pdf',
-        upsert: false
-      });
-
-    if (uploadResult.error) {
-      setMessage(uploadResult.error.message);
-      setBusy(false);
-      return;
-    }
 
     const { error } = await supabase
       .from('materials')
@@ -606,55 +553,28 @@ export default function App() {
         {
           subject_id: section.subject_id,
           section_id: section.id,
-          file_name: selectedFile.name,
-          storage_path: path
+          file_name: title.trim(),
+          drive_url: driveUrl.trim()
         },
         { onConflict: 'subject_id,section_id' }
       );
 
-    if (error) {
-      await supabase.storage.from('study-pdfs').remove([path]);
-      setMessage(error.message);
-    } else {
-      if (existing) {
-        await supabase.storage
-          .from('study-pdfs')
-          .remove([existing.storage_path]);
-      }
-
-      setMessage('PDF uploaded successfully.');
-      await loadData();
-    }
-
     setBusy(false);
-  };
 
-  // Upload from the admin dashboard
-  const uploadPdf = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    if (!file || !isAdmin) return;
-
-    const section = sections.find(
-      item =>
-        item.id === uploadSection &&
-        item.subject_id === uploadSubject
-    );
-
-    if (!section) {
-      setMessage('Please select a valid material section.');
+    if (error) {
+      setMessage(error.message);
       return;
     }
 
-    await uploadPdfToSection(section, file);
-    setFile(null);
+    setMessage(existing ? 'Google Drive link updated successfully.' : 'Google Drive link added successfully.');
+    await loadData();
   };
 
-  // Delete a PDF without deleting its section
+  // Delete a saved material link without deleting its section
   const deleteMaterial = async (material: Material) => {
     if (!isAdmin) return;
 
-    if (!confirm(`Delete ${material.file_name}?`)) return;
+    if (!confirm(`Delete the Drive link for "${material.file_name}"?`)) return;
 
     setBusy(true);
 
@@ -669,11 +589,7 @@ export default function App() {
       return;
     }
 
-    await supabase.storage
-      .from('study-pdfs')
-      .remove([material.storage_path]);
-
-    setMessage('PDF deleted successfully.');
+    setMessage('Material link deleted successfully.');
     setBusy(false);
     await loadData();
   };
@@ -991,7 +907,7 @@ export default function App() {
             </div>
 
             <p className="muted">
-              Choose the type of study material you want to read.
+              Choose the study material you want to open.
             </p>
 
             {isAdmin && (
@@ -1022,7 +938,7 @@ export default function App() {
                       <p>
                         {material
                           ? material.file_name
-                          : 'Study material coming soon'}
+                          : 'No link added yet'}
                       </p>
                     </div>
 
@@ -1032,7 +948,7 @@ export default function App() {
                         disabled={!material || busy}
                         onClick={() => beginMaterial(material)}
                       >
-                        {material ? 'Read PDF' : 'Coming soon'}
+                        {material ? 'Open notes' : 'Coming soon'}
                         <ChevronRight size={16} />
                       </button>
                     )}
@@ -1051,32 +967,23 @@ export default function App() {
                             className="btn primary small"
                             onClick={() => beginMaterial(material)}
                           >
-                            Read PDF
+                            <ExternalLink size={15} /> Open link
                           </button>
                         )}
 
-                        <label className="btn outline small">
-                          <Upload size={15} />
-                          {material ? 'Replace PDF' : 'Upload PDF'}
-                          <input
-                            type="file"
-                            accept="application/pdf,.pdf"
-                            hidden
-                            disabled={busy}
-                            onChange={e => {
-                              const selectedFile = e.target.files?.[0];
-                              if (selectedFile) {
-                                uploadPdfToSection(section, selectedFile);
-                              }
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
+                        <button
+                          className="btn outline small"
+                          disabled={busy}
+                          onClick={() => saveDriveLink(section)}
+                        >
+                          <Link2 size={15} />
+                          {material ? 'Edit Drive link' : 'Add Drive link'}
+                        </button>
 
                         {material && (
                           <button
                             className="icon-btn danger"
-                            title="Delete PDF"
+                            title="Delete Drive link"
                             onClick={() => deleteMaterial(material)}
                           >
                             <Trash2 size={17} />
@@ -1276,7 +1183,7 @@ export default function App() {
               <div>
                 <span className="eyebrow">CONTENT MANAGEMENT</span>
                 <h2>Admin Dashboard</h2>
-                <p>Manage subjects, material sections and PDFs.</p>
+                <p>Manage subjects, material sections and Google Drive links.</p>
               </div>
 
               <span className="admin-badge">
@@ -1338,77 +1245,28 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* PDF UPLOAD */}
+                {/* GOOGLE DRIVE LINK MANAGEMENT */}
                 <div className="admin-grid" style={{ marginTop: '22px' }}>
                   <div className="admin-card">
-                    <h3><Upload /> Upload or replace PDF</h3>
+                    <h3><Link2 /> Manage Google Drive links</h3>
 
                     <p className="muted">
-                      Choose a subject, choose one of its material sections,
-                      and upload a PDF.
+                      Open a subject, then use Add Drive link or Edit Drive link
+                      beside each material section. You can save a separate
+                      Google Drive sharing link for every section.
                     </p>
 
-                    <form onSubmit={uploadPdf}>
-                      <label>
-                        Subject
-                        <select
-                          value={uploadSubject}
-                          onChange={e => {
-                            setUploadSubject(e.target.value);
-                            setUploadSection('');
-                          }}
-                          required
-                        >
-                          {subjects.map(subject => (
-                            <option value={subject.id} key={subject.id}>
-                              {subject.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                    <ol style={{ lineHeight: '1.9', paddingLeft: '20px' }}>
+                      <li>Upload your PDF to Google Drive.</li>
+                      <li>Open Share and set General access to Anyone with the link.</li>
+                      <li>Set the permission to Viewer and copy the link.</li>
+                      <li>Open the subject on this website and paste the link into its section.</li>
+                    </ol>
 
-                      <label>
-                        Material section
-                        <select
-                          value={uploadSection}
-                          onChange={e => setUploadSection(e.target.value)}
-                          required
-                        >
-                          {uploadSections.map(section => (
-                            <option value={section.id} key={section.id}>
-                              {section.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      {uploadSections.length === 0 && (
-                        <p className="muted">
-                          This subject has no sections. Open the subject and
-                          add a material section first.
-                        </p>
-                      )}
-
-                      <label className="file-label">
-                        PDF file
-                        <input
-                          type="file"
-                          accept="application/pdf,.pdf"
-                          onChange={e => setFile(e.target.files?.[0] || null)}
-                          required
-                        />
-                        <small>
-                          {file ? file.name : 'Select a PDF from your device'}
-                        </small>
-                      </label>
-
-                      <button
-                        className="btn primary full"
-                        disabled={busy || !file || !uploadSection}
-                      >
-                        {busy ? 'Uploading...' : 'Upload PDF'}
-                      </button>
-                    </form>
+                    <p className="muted">
+                      PDFs remain in Google Drive. Supabase stores only each
+                      material title and its Drive URL.
+                    </p>
                   </div>
 
                   <div className="admin-card">
@@ -1416,7 +1274,7 @@ export default function App() {
 
                     <div className="overview-number">
                       {materials.length}
-                      <span>uploaded PDFs</span>
+                      <span>saved Drive links</span>
                     </div>
 
                     <div className="overview-number">
@@ -1430,18 +1288,19 @@ export default function App() {
                     </div>
 
                     <p className="muted">
-                      PDFs are stored privately in Supabase Storage.
-                      Students need an authenticated account to view them.
+                      Students must log in to access a material link. The
+                      linked Google Drive file must be shared with
+                      “Anyone with the link – Viewer” for easy access.
                     </p>
                   </div>
                 </div>
 
-                {/* UPLOADED MATERIALS */}
+                {/* SAVED MATERIAL LINKS */}
                 <div className="admin-card library" style={{ marginTop: '22px' }}>
-                  <h3>Uploaded materials</h3>
+                  <h3>Saved material links</h3>
 
                   {materials.length === 0 ? (
-                    <p className="muted">No PDFs uploaded yet.</p>
+                    <p className="muted">No Google Drive links added yet.</p>
                   ) : (
                     materials.map(material => {
                       const subject = subjects.find(
@@ -1466,7 +1325,7 @@ export default function App() {
 
                           <button
                             className="icon-btn danger"
-                            title="Delete PDF"
+                            title="Delete Drive link"
                             onClick={() => deleteMaterial(material)}
                           >
                             <Trash2 />
@@ -1481,45 +1340,6 @@ export default function App() {
           </section>
         )}
 
-        {/* PDF VIEWER */}
-        {view === 'pdf' && (
-          <section className="pdf-page">
-            <div className="pdf-head">
-              <div>
-                <span className="eyebrow">STUDY MATERIAL VIEWER</span>
-                <h2>{activePdf?.file_name}</h2>
-                <p className="muted">
-                  Read your study material directly on this website.
-                </p>
-              </div>
-
-              <button className="btn outline" onClick={closePdf}>
-                Close viewer
-              </button>
-            </div>
-
-            <div className="pdf-frame">
-              {pdfUrl ? (
-                <iframe
-                  title="Study material PDF"
-                  src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=1`}
-                  width="100%"
-                  height="100%"
-                  style={{ border: 'none' }}
-                />
-              ) : (
-                <div className="empty">Preparing PDF...</div>
-              )}
-            </div>
-
-            <p className="fineprint">
-              <LockKeyhole size={14} />
-              PDF access is protected. Download controls are hidden where
-              supported by the browser. Screenshots and screen recording
-              cannot be completely prevented.
-            </p>
-          </section>
-        )}
 
         {message && (
           <div className="toast" role="status">
